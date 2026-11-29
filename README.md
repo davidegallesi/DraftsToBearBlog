@@ -30,13 +30,10 @@ Actions/Configure.js          Bear: Configure
 Actions/Sync.js               Bear: Sync
 Actions/Publish.js            Bear: Publish
 Actions/Properties.js         Bear: Properties
+Actions/Site.js               Bear: Site
 LICENSE
 README.md
 ```
-
-The library also contains support for an optional action that edits the
-home page, navigation and theme CSS. That action is not part of this
-package, and the related code stays inactive without it.
 
 ## Installation
 
@@ -44,7 +41,7 @@ package, and the related code stays inactive without it.
    `iCloud Drive/Drafts/Library/Scripts/bearblog.js`.
    Create the `Library/Scripts` folders if they do not exist.
 2. In Drafts, create an action group named **Bear Blog**.
-3. Create four actions in the group. Each one has a single **Script** step
+3. Create five actions in the group. Each one has a single **Script** step
    containing the matching file from `Actions/`:
 
    | Action name      | Script file    |
@@ -53,6 +50,10 @@ package, and the related code stays inactive without it.
    | Bear: Sync       | Sync.js        |
    | Bear: Publish    | Publish.js     |
    | Bear: Properties | Properties.js  |
+   | Bear: Site       | Site.js        |
+
+   Site is optional: install it if you want to edit the home page,
+   navigation and theme CSS from Drafts.
 
 4. Run **Bear: Configure**. Enter your blog's **bearblog.dev address** (for
    example `name.bearblog.dev`) and your API key. Use the bearblog.dev
@@ -125,12 +126,58 @@ New notes default to a draft, so nothing goes online by accident.
 Buttons: *Save* (sent on the next sync, or used on first publication),
 *Save and send* (sends now), *Open in browser*.
 
+## Home page, navigation and theme CSS
+
+Besides posts and pages, the Bear API exposes some settings of the blog
+itself. **Bear: Site** lets you edit three of them from Drafts, each in its
+own note:
+
+| Part       | What it is on Bear                                  |
+|------------|-----------------------------------------------------|
+| Home page  | the content of the home page, in Markdown/HTML      |
+| Navigation | the links of the navigation menu, in Markdown       |
+| Theme CSS  | the custom CSS of the theme                         |
+
+**First run for a part.** Run Bear: Site and choose the part: the action
+downloads it from Bear into a new note and opens it. The first line of the
+note is a label, such as `# Bear: theme CSS`, used only to recognise the
+note: it is never sent. Everything below it is the content on Bear, exactly
+as it will be sent back.
+
+**Editing.** Edit the note, then run Bear: Site from it: the action
+recognises the part by itself and does not ask which one. Then:
+- if you changed the note, it asks for confirmation and sends it;
+- if the part changed only on Bear, it updates the note;
+- if it changed both in Drafts and on Bear, it asks which version to keep:
+  *Send Drafts version* or *Get Bear version*;
+- if nothing changed, it says so.
+
+**With Sync.** Bear: Sync also aligns these notes, with the same rules as
+posts: it sends your changes **without asking for confirmation**, takes the
+changes made on Bear, and marks a conflict when both changed. Use Bear:
+Site when you want a confirmation before sending, for example for the home
+page, and to resolve a conflict.
+
+These notes have the `bb` and `bb-site` tags. Their links are kept in the
+shared state file, so they work from every device.
+
+**What is not included.** Other blog settings (title, favicon, description
+of the blog, robots.txt, date format) and the footer directive are not
+managed by the actions: edit them from the Bear dashboard. The footer is not
+exposed by the API at all.
+
+**A note on the theme CSS.** With Theme CSS your stylesheet becomes a note
+in Drafts, and a mistake in it goes online at the next send. Bear does not
+validate it: if something looks wrong after sending, fix the note and send
+it again, or restore the previous version from Drafts' version history.
+
 ## Tags in Drafts
 
 Every note linked to Bear gets the `bb` tag, plus:
 
 - status: `bb-published`, `bb-draft`, `bb-scheduled`
 - type: `bb-post`, `bb-page`
+- site notes (Bear: Site): `bb-site`
 - attention: `bb-modified` (local changes waiting to be sent),
   `bb-conflict` (text changed both in Drafts and on Bear; the note is also
   flagged), `bb-removed` (the post was deleted on Bear)
@@ -233,6 +280,8 @@ list even though it exists, which is why Configure offers its own option.
   blog's tags as a hint, automatic clean-up, existing spelling reused, new
   tags confirmed.
 - Properties: language, description, slug, discovery feed, open in browser.
+- Site: home page, navigation and theme CSS edited from Drafts notes, with
+  confirmation before sending; also aligned by Sync.
 - Clean notes: title and text only; metadata kept in the shared state file.
 - Status and type tags in Drafts (`bb-published`, `bb-draft`,
   `bb-scheduled`, `bb-post`, `bb-page`, `bb-modified`, `bb-conflict`,

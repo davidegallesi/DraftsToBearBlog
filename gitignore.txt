@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+Icon?
+
+# iCloud Drive placeholders and conflicts
+*.icloud
+* [0-9].*
+
+# Editors
+.vscode/
+.idea/
+.nova/
+*.swp
+*.swo
+*~
+
+# Node (only used to check syntax)
+node_modules/
+npm-debug.log*
+
+# Build and release artefacts
+*.zip
+dist/
+
+# Local data that must never be published:
+# Drafts state file (links notes to posts) and any exported secrets
+state.json
+BearBlog/
+.env
+*.key
