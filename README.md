@@ -14,6 +14,7 @@ Version 1.0. Released under the MIT License (see `LICENSE`).
 - Drafts with a Pro subscription, needed to create and edit actions.
 - A Bear Blog **upgraded** plan: the API is only available on upgraded blogs.
 - An API key: in the Bear dashboard, go to Settings, then API, and generate one.
+  The API is described in the [Bear Blog API documentation](https://docs.bearblog.dev/api).
 - Your blog's **original bearblog.dev address** (for example
   `name.bearblog.dev`). The API works only with this address: if your blog
   uses a custom domain, you still need the bearblog.dev one, shown in the
@@ -257,6 +258,15 @@ and enter the new key on each device.
 also lists credentials under Settings, Credentials, where *Forget* removes
 them; on some versions of Drafts the `bearblog` entry may not appear in that
 list even though it exists, which is why Configure offers its own option.
+
+## Links
+
+- [Bear Blog API documentation](https://docs.bearblog.dev/api): endpoints,
+  fields, errors and rate limits used by these actions.
+- [Drafts scripting reference](https://scripting.getdrafts.com): the
+  `Credential`, `HTTP`, `Draft` and `Prompt` objects used by the scripts.
+- [Drafts: Credentials](https://docs.getdrafts.com/docs/settings/credentials):
+  how Drafts lists and removes stored credentials.
 
 ## Changelog
 
