@@ -1,4 +1,4 @@
-// Bear Blog actions for Drafts, version 1.0
+// Bear Blog actions for Drafts, version 1.0.1
 // Copyright (c) 2026 Davide Gallesi
 // SPDX-License-Identifier: MIT
 
@@ -144,12 +144,34 @@ function main() {
       context.cancel("Run Bear: Configure first");
       return;
     }
+    // Only the properties are sent, never the title or the text.
+    const labels = {
+      tags: "tags", lang: "language", meta_description: "description",
+      slug: "slug", discoverable: "discovery feed"
+    };
+    const readable = function (names) {
+      return names.map(function (n) { return labels[n] || n; }).join(", ");
+    };
+    let sent;
     try {
-      BearBlog.pushNote(new BearBlog.Client(cred), state, uid, draft);
+      sent = BearBlog.pushMeta(new BearBlog.Client(cred), state, uid, draft, function (names) {
+        const c = Prompt.create();
+        c.title = "Changed on Bear";
+        c.message = "The post changed on Bear since the last sync. Sending will overwrite " +
+          "these properties there: " + readable(names) + ".\n\nThe text of the post is not sent.";
+        c.addButton("Overwrite");
+        return c.show();
+      });
     } finally {
       BearBlog.saveState(state);
     }
-    app.displaySuccessMessage("Properties sent to Bear");
+    if (sent === null) {
+      app.displayInfoMessage("Saved in Drafts, not sent");
+    } else if (!sent.length) {
+      app.displayInfoMessage("Properties already match Bear");
+    } else {
+      app.displaySuccessMessage("Sent to Bear: " + readable(sent));
+    }
     return;
   }
 

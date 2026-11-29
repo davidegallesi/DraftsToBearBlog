@@ -1,4 +1,4 @@
-// Bear Blog actions for Drafts, version 1.0
+// Bear Blog actions for Drafts, version 1.0.1
 // Copyright (c) 2026 Davide Gallesi
 // SPDX-License-Identifier: MIT
 
@@ -12,7 +12,7 @@
 // shared state file and is edited with the Properties action.
 
 var BearBlog = (function () {
-  const VERSION = "1.0";
+  const VERSION = "1.0.1";
   const CRED_ID = "bearblog";
   const STATE_DIR = "BearBlog";
   const STATE_PATH = "/BearBlog/state.json";
@@ -447,6 +447,52 @@ var BearBlog = (function () {
     return saved;
   }
 
+  // Sends only the properties that differ from the post on Bear: never the
+  // title or the text, so unsent edits to the note stay private.
+  // confirmOverwrite(names) is called when the post changed on Bear since the
+  // last sync; returning false cancels. Returns the names of the sent fields
+  // (empty if Bear already matches), or null if cancelled.
+  function pushMeta(client, state, uid, d, confirmOverwrite) {
+    const entry = state.posts[uid];
+    const meta = entry.meta || emptyMeta();
+    const remote = client.getPost(uid);
+    const remoteMeta = metaFrom(remote);
+
+    const fields = {};
+    const tags = tagList(meta.tags);
+    if (tags.join("\n") !== remoteMeta.tags.join("\n")) fields.tags = tags;
+    if ((meta.lang || "") !== remoteMeta.lang) fields.lang = meta.lang || "";
+    if ((meta.meta_description || "") !== remoteMeta.meta_description) {
+      fields.meta_description = meta.meta_description || "";
+    }
+    if (meta.slug && meta.slug !== remoteMeta.slug) fields.slug = meta.slug;
+    if (!!meta.discoverable !== remoteMeta.discoverable) fields.discoverable = !!meta.discoverable;
+
+    const names = Object.keys(fields);
+    if (!names.length) {
+      entry.metaDirty = false;
+      return names;
+    }
+    const remoteChanged = remote.last_modified !== entry.remoteModified;
+    if (remoteChanged && confirmOverwrite && !confirmOverwrite(names)) return null;
+
+    let saved = client.updatePost(uid, fields);
+    if (!saved || !saved.last_modified) saved = client.getPost(uid);
+
+    entry.meta = metaFrom(saved);
+    entry.metaDirty = false;
+    updateStatus(entry, saved);
+    // A change made by us: Sync has nothing new to fetch. If the post had
+    // already changed on Bear, keep the old date so Sync still picks it up.
+    if (!remoteChanged) entry.remoteModified = saved.last_modified;
+
+    // Local edits to the text are still pending: keep them marked.
+    const textChanged = hash(d.content) !== entry.hash;
+    applyTags(d, statusTags(saved).concat(textChanged ? ["bb-modified"] : []));
+    d.update();
+    return names;
+  }
+
   function writeFromRemote(state, d, full) {
     d.content = buildContent(full);
     applyTags(d, statusTags(full));
@@ -648,6 +694,7 @@ var BearBlog = (function () {
     describe: describe,
     afterSave: afterSave,
     pushNote: pushNote,
+    pushMeta: pushMeta,
     reconcile: reconcile,
     SITE_PARTS: SITE_PARTS,
     sitePartForDraft: sitePartForDraft,

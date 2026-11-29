@@ -7,7 +7,7 @@ two in sync, in both directions, on Mac, iPhone and iPad. A note contains only
 a title (first line) and the text; everything else (type, status, tags,
 language, description) is set from dialogs and never clutters the note.
 
-Version 1.0. Released under the MIT License (see `LICENSE`).
+Version 1.0.1. Released under the MIT License (see `LICENSE`).
 
 ## Requirements
 
@@ -124,8 +124,15 @@ New notes default to a draft, so nothing goes online by accident.
 - *Slug*: empty means automatic from the title.
 - *Show in discovery feed*: Bear's discovery feed option.
 
-Buttons: *Save* (sent on the next sync, or used on first publication),
-*Save and send* (sends now), *Open in browser*.
+Buttons:
+- *Save*: keeps the properties in Drafts; they are sent on the next sync, or
+  used on first publication.
+- *Save and send*: sends **only the properties that differ from the post on
+  Bear**, never the title or the text. Edits to the note that you have not
+  synced yet stay private, even if the post is public. If the post changed
+  on Bear since the last sync, the action lists the properties it would
+  overwrite and asks for confirmation.
+- *Open in browser*.
 
 ## Home page, navigation and theme CSS
 
@@ -269,6 +276,13 @@ list even though it exists, which is why Configure offers its own option.
   how Drafts lists and removes stored credentials.
 
 ## Changelog
+
+**1.0.1**
+- Properties: *Save and send* sends only the properties that changed, never
+  the title or the text. Previously it sent the whole note, which could
+  publish unsynced edits to a public post and overwrite text changed on Bear.
+- Properties: asks before overwriting properties of a post that changed on
+  Bear since the last sync.
 
 **1.0**
 - Configure: blog address and API key stored in Drafts credentials, with
