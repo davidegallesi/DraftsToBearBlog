@@ -1,4 +1,4 @@
-// Bear Blog actions for Drafts, version 1.0
+// Bear Blog actions for Drafts, version 1.0.4
 // Copyright (c) 2026 Davide Gallesi
 // SPDX-License-Identifier: MIT
 
@@ -149,7 +149,7 @@ function syncAll(client, state) {
 // ---------- Start ----------
 
 function main() {
-  const cred = BearBlog.credential(false);
+  const cred = BearBlog.credential();
   if (!cred) {
     context.cancel("Run Bear: Configure first");
     return;

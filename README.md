@@ -7,7 +7,7 @@ two in sync, in both directions, on Mac, iPhone and iPad. A note contains only
 a title (first line) and the text; everything else (type, status, tags,
 language, description) is set from dialogs and never clutters the note.
 
-Version 1.0.1. Released under the MIT License (see `LICENSE`).
+Version 1.0.4. Released under the MIT License (see `LICENSE`).
 
 ## Requirements
 
@@ -64,8 +64,8 @@ README.md
    and pages as notes.
 
 The action group syncs between your devices through Drafts, and the library
-and the state file through iCloud Drive. The API key does **not** sync: see
-*Security* below.
+and the state file through iCloud Drive. Drafts also syncs the stored
+credentials, API key included: see *Security* below.
 
 ### Updating
 
@@ -75,15 +75,19 @@ library and every action. Mixing versions can make actions stop working. The
 
 ## The actions
 
-**Bear: Configure.** First run: asks for the blog address and the API key,
-and tests the connection. The address must be the original bearblog.dev one
-(`name.bearblog.dev`, or just `name`), not a custom domain: if you enter a
-custom domain, Configure stops with a message explaining what to use.
-Later runs show the configured blog and offer
-three choices:
-- *Test connection*: checks the stored credentials without asking anything.
-- *Change*: replaces the credentials, for example after regenerating the key.
-- *Forget on this device*: removes the credentials from this device only.
+**Bear: Configure.** Tests the stored credentials and shows the blog they
+belong to: its title and its bearblog.dev address. If Drafts has no
+credentials yet, it first asks for the blog address and the API key. If you
+already configured the actions on another device, the synced key is used
+without asking.
+
+The address must be the original bearblog.dev one (`name.bearblog.dev`, or
+just `name`), not a custom domain: if you enter a custom domain, Configure
+stops with a message explaining what to use. A key or an address that fails
+the connection test is removed, so the other actions do not keep using it.
+
+To use a different blog or key, open Drafts' Settings, Credentials, choose
+*Forget* on `bearblog`, then run Configure again.
 
 **Bear: Sync.** Aligns Drafts and Bear in both directions. If the open note
 is linked to a post, you can sync *this note only* or the *whole blog*.
@@ -232,9 +236,13 @@ Drafts and the operating system; Drafts does not document the details (it is
 commonly assumed to use the system Keychain, but that is not officially
 stated). In practice, the key is as safe as the device it is stored on.
 
-**The key does not sync.** Drafts credentials stay on the device where they
-were entered: on each Mac, iPhone or iPad you enter the key once, and
-*Forget on this device* removes it only there.
+**The key syncs between your devices.** Drafts syncs its stored credentials:
+a key entered on the Mac is available on your iPhone and iPad without typing
+it again. This also means the key is present on every device where you use
+Drafts with the same account, so each of them needs the same care (a
+passcode, FileVault on the Mac). How Drafts syncs and protects credentials is
+not documented. Forgetting the key with Configure may remove it from all
+your devices.
 
 **Where the key is never stored.** Not in the action code, not in the
 library, not in notes, not in logs or error messages, and not in the state
@@ -258,13 +266,25 @@ read `bearblog`. Install only actions you trust or whose code you have read.
 
 **If the key may be exposed** (a lost device, a shared backup, a suspicious
 action): regenerate it from Settings, then API, in the Bear dashboard. The
-old key stops working at once. Then run Bear: Configure, choose *Change*,
-and enter the new key on each device.
+old key stops working at once. Then forget `bearblog` in Drafts' Settings,
+Credentials, run Bear: Configure and enter the new key; check on your other devices that the actions still
+work, and run Configure there too if they ask for the key.
 
-**Removing the key.** Use Bear: Configure, *Forget on this device*. Drafts
-also lists credentials under Settings, Credentials, where *Forget* removes
-them; on some versions of Drafts the `bearblog` entry may not appear in that
-list even though it exists, which is why Configure offers its own option.
+**Removing the key.** Open Drafts' Settings, Credentials, and choose
+*Forget* on `bearblog`. Because credentials sync, this removes it from your
+other devices too. If you set up the actions with version 1.0.2 or earlier,
+the entry may be missing from that list even though the key is stored and
+works: those versions removed and saved the credential in the same run,
+which hides it. To fix it, create a temporary action with a single Script
+step containing this line, run it once, then delete the action and run
+Configure again:
+
+```javascript
+Credential.create("bearblog", "Bear Blog").forget();
+```
+
+On the Mac the list can take a moment, or a sync with another device, to
+show a new entry.
 
 ## Links
 
@@ -277,6 +297,28 @@ list even though it exists, which is why Configure offers its own option.
 
 ## Changelog
 
+**1.0.4**
+- Configure: one simple dialog. With valid credentials it shows the blog
+  they belong to; without credentials it asks for them. *Change* and
+  *Forget* are gone: credentials are removed from Drafts' Settings,
+  Credentials, which now lists them.
+
+**1.0.3**
+- Configure: never removes and saves the credential in the same run. Doing
+  so hid the `bearblog` entry from Drafts' Settings, Credentials. *Change*
+  now removes the credentials and asks to run Configure again.
+- Configure: *Change* and *Forget* also clear the configured blog name, so
+  Configure no longer shows a blog without a key.
+- Configure: a key or an address that fails the connection test is not kept.
+- Configure: a key synced from another device is used without asking.
+
+**1.0.2**
+- Documentation: Drafts syncs stored credentials between devices, so the
+  API key is available, and can be forgotten, on all of them. Version 1.0
+  wrongly said the key stays on one device.
+- Configure: *Forget on this device* is now *Forget*, and warns that the key
+  may be removed from the other devices too.
+
 **1.0.1**
 - Properties: *Save and send* sends only the properties that changed, never
   the title or the text. Previously it sent the whole note, which could
@@ -286,7 +328,7 @@ list even though it exists, which is why Configure offers its own option.
 
 **1.0**
 - Configure: blog address and API key stored in Drafts credentials, with
-  *Test connection*, *Change* and *Forget on this device*; clear message
+  *Test connection*, *Change* and *Forget*; clear message
   when a custom domain is entered instead of the bearblog.dev address.
 - Sync: two-way sync of posts and pages, for the open note or the whole
   blog; the dialog always says what is about to happen.

@@ -1,4 +1,4 @@
-// Bear Blog actions for Drafts, version 1.0.1
+// Bear Blog actions for Drafts, version 1.0.4
 // Copyright (c) 2026 Davide Gallesi
 // SPDX-License-Identifier: MIT
 
@@ -12,7 +12,7 @@
 // shared state file and is edited with the Properties action.
 
 var BearBlog = (function () {
-  const VERSION = "1.0.1";
+  const VERSION = "1.0.4";
   const CRED_ID = "bearblog";
   const STATE_DIR = "BearBlog";
   const STATE_PATH = "/BearBlog/state.json";
@@ -29,25 +29,33 @@ var BearBlog = (function () {
 
   // ---------- Credentials ----------
 
-  // forceNew = true clears the saved values and asks again (Configure action).
-  function credential(forceNew) {
+  // Drafts syncs credentials between devices. Never call forget() and
+  // authorize() on this credential in the same run: the deletion reaches
+  // the sync together with the new values and the credential disappears
+  // from Settings > Credentials (it still works, but cannot be seen there).
+
+  function makeCredential() {
     const c = Credential.create(CRED_ID,
       "Bear Blog: the bearblog.dev address of your blog (name.bearblog.dev, not a custom domain) " +
       "and the API key from Settings > API in the dashboard.");
     c.addTextField("subdomain", "Blog");
     c.addPasswordField("apiKey", "API key");
-    if (forceNew) c.forget();
+    return c;
+  }
+
+  // Returns the stored credential, asking for it only if Drafts has none.
+  // Returns null if the user cancels.
+  function credential() {
+    const c = makeCredential();
     if (!c.authorize()) return null;
     return c;
   }
 
-  // Removes the stored subdomain and API key from this device only.
-  // Credentials are not synced, so other devices keep theirs.
+  // Removes the stored blog address and API key from Drafts, on every
+  // device that syncs with it. Used by Configure only when they fail the
+  // connection test; users remove them from Drafts Settings > Credentials.
   function forgetCredential() {
-    const c = Credential.create(CRED_ID, "Bear Blog");
-    c.addTextField("subdomain", "Blog");
-    c.addPasswordField("apiKey", "API key");
-    c.forget();
+    makeCredential().forget();
   }
 
   // ---------- HTTP client ----------

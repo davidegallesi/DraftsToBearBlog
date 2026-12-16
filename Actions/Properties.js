@@ -1,4 +1,4 @@
-// Bear Blog actions for Drafts, version 1.0.1
+// Bear Blog actions for Drafts, version 1.0.4
 // Copyright (c) 2026 Davide Gallesi
 // SPDX-License-Identifier: MIT
 
@@ -138,7 +138,7 @@ function main() {
   const changed = BearBlog.setMeta(state, draft, newMeta);
 
   if (button === "Save and send") {
-    const cred = BearBlog.credential(false);
+    const cred = BearBlog.credential();
     if (!cred) {
       BearBlog.saveState(state);
       context.cancel("Run Bear: Configure first");
