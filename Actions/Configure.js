@@ -1,7 +1,3 @@
-// Bear Blog actions for Drafts, version 1.0.4
-// Copyright (c) 2026 Davide Gallesi
-// SPDX-License-Identifier: MIT
-
 // Action "Bear: Configure"
 // Single Script step. Shows which blog the stored credentials belong to,
 // after testing them. If Drafts has no credentials yet, it asks for the

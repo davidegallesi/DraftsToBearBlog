@@ -6,15 +6,18 @@ A small set of Drafts actions that publish notes to a Bear blog and keep the
 two in sync, in both directions, on Mac, iPhone and iPad. A note contains only
 a title (first line) and the text; everything else (type, status, tags,
 language, description) is set from dialogs and never clutters the note.
+Images uploaded to the blog can be browsed and inserted from Drafts, and on
+the Mac new ones can be uploaded.
 
-Version 1.0.4. Released under the MIT License (see `LICENSE`).
+Version 1.1.0. Released under the MIT License (see `LICENSE`).
 
 ## Requirements
 
 - Drafts with a Pro subscription, needed to create and edit actions.
 - A Bear Blog **upgraded** plan: the API is only available on upgraded blogs.
-- An API key: in the Bear dashboard, go to Settings, then API, and generate one.
-  The API is described in the [Bear Blog API documentation](https://docs.bearblog.dev/api).
+- An API key with **write** access: in the Bear dashboard, go to Settings,
+  then API, and generate one. A read-only key passes the connection test of
+  Configure but cannot publish or upload. The API is described in the [Bear Blog API documentation](https://docs.bearblog.dev/api).
 - Your blog's **original bearblog.dev address** (for example
   `name.bearblog.dev`). The API works only with this address: if your blog
   uses a custom domain, you still need the bearblog.dev one, shown in the
@@ -32,6 +35,7 @@ Actions/Sync.js               Bear: Sync
 Actions/Publish.js            Bear: Publish
 Actions/Properties.js         Bear: Properties
 Actions/Site.js               Bear: Site
+Actions/Image.js              Bear: Image
 LICENSE
 README.md
 ```
@@ -42,7 +46,7 @@ README.md
    `iCloud Drive/Drafts/Library/Scripts/bearblog.js`.
    Create the `Library/Scripts` folders if they do not exist.
 2. In Drafts, create an action group named **Bear Blog**.
-3. Create five actions in the group. Each one has a single **Script** step
+3. Create six actions in the group. Each one has a single **Script** step
    containing the matching file from `Actions/`:
 
    | Action name      | Script file    |
@@ -52,9 +56,11 @@ README.md
    | Bear: Publish    | Publish.js     |
    | Bear: Properties | Properties.js  |
    | Bear: Site       | Site.js        |
+   | Bear: Image      | Image.js       |
 
-   Site is optional: install it if you want to edit the home page,
-   navigation and theme CSS from Drafts.
+   Site and Image are optional: install Site if you want to edit the home
+   page, navigation, theme CSS, preview image and favicon from Drafts, and
+   Image to insert images in your notes.
 
 4. Run **Bear: Configure**. Enter your blog's **bearblog.dev address** (for
    example `name.bearblog.dev`) and your API key. Use the bearblog.dev
@@ -127,6 +133,10 @@ New notes default to a draft, so nothing goes online by accident.
   shows descriptions.
 - *Slug*: empty means automatic from the title.
 - *Show in discovery feed*: Bear's discovery feed option.
+- *Preview image*: Bear's `meta_image`, the image shown when the post is
+  shared (social networks, messages). Type a URL, or use *Choose image...*
+  to pick one from the images on the blog (see Bear: Image); in the grid,
+  *No image* removes it.
 
 Buttons:
 - *Save*: keeps the properties in Drafts; they are sent on the next sync, or
@@ -137,6 +147,54 @@ Buttons:
   on Bear since the last sync, the action lists the properties it would
   overwrite and asks for confirmation.
 - *Open in browser*.
+
+**Bear: Image.** Shows the images uploaded to the blog as a grid of
+thumbnails, newest first, with a field to filter them by name. Click an
+image, write a description (the alt text, read by screen readers and shown
+when the image cannot load), then:
+- *Insert* puts `![description](URL)` at the cursor (double-click an image
+  to insert it at once);
+- *Copy* puts the same text on the clipboard.
+
+On the Mac, *Upload...* sends a new image to the blog. See *Images* below.
+
+## Images
+
+Bear: Image, and the *Choose image...* buttons of Properties and Site, use
+the media endpoints of the Bear API.
+
+**Browsing** works on Mac, iPhone and iPad: the grid shows up to 500 images,
+loaded from Bear each time.
+
+**Uploading works only on the Mac.** Drafts scripts cannot read binary files
+or send them in the format the upload needs, so on the Mac the actions hand
+the upload to `curl`, a command-line tool included in macOS, through
+AppleScript. On iPhone and iPad the *Upload...* button is not shown: upload
+from the Bear dashboard, then insert the image with Bear: Image.
+
+**The images folder.** Uploads come from one folder of your choice. The
+first time you choose *Upload...*, Drafts asks you to pick it, and remembers
+it as a bookmark named `BearBlog-Images`. To use another folder, change or
+delete that bookmark in Drafts' Settings, Bookmarks. The dialog lists the
+images in the folder (JPEG, PNG, GIF, WebP, SVG, HEIC, AVIF); subfolders are
+not shown.
+
+**AppleScript permission.** The first upload also asks you to allow Drafts
+to use its AppleScript folder (`~/Library/Application Scripts/
+com.agiletortoise.Drafts-OSX`), where Drafts saves the scripts it runs.
+
+**What Bear does with the file.** Bear resizes images to 1200 pixels wide
+and converts them to WebP, except GIF and SVG. *Keep original size and
+format* in the upload dialog skips this. Bear may also rename the file
+(tidying the name, adding a suffix to duplicates): the actions always use
+the URL Bear returns.
+
+**Limits.** 10 MB per file, about 20 seconds for the upload, and 100 uploads
+a day, on top of the 60 requests a minute.
+
+**Deleting** is not offered: it is permanent, and the actions cannot tell
+whether an image is still used in a post. Delete images from the Bear
+dashboard.
 
 ## Home page, navigation and theme CSS
 
@@ -173,8 +231,15 @@ page, and to resolve a conflict.
 These notes have the `bb` and `bb-site` tags. Their links are kept in the
 shared state file, so they work from every device.
 
-**What is not included.** Other blog settings (title, favicon, description
-of the blog, robots.txt, date format) and the footer directive are not
+**Preview image and favicon.** Bear: Site also edits these two blog
+settings, without a note: the *preview image* (`meta_image`, shown when
+pages of the blog are shared) and the *favicon* (the icon in the browser
+tab). Type the value as you would in the dashboard, or use *Choose preview
+image...* and *Choose favicon...* to pick an image from the blog. *Save*
+sends only what changed.
+
+**What is not included.** Other blog settings (title, description of the
+blog, robots.txt, date format) and the footer directive are not
 managed by the actions: edit them from the Bear dashboard. The footer is not
 exposed by the API at all.
 
@@ -213,9 +278,8 @@ resolve a conflict:
   stopped.
 - **Scheduled posts.** Bear does not refresh the home page when a scheduled
   post goes live. The first sync after the scheduled time forces the refresh.
-- **Images** are not uploaded: the API has no media endpoint. Upload images
-  from the Bear dashboard and link them in the note with
-  `![description](URL)`.
+- **Images** are inserted as links: the note contains `![description](URL)`
+  and the image lives on Bear. See *Images*.
 - **Hashtags** in the text stay text: tags are set only with Properties.
 - **Custom domains.** The actions always talk to Bear through the original
   bearblog.dev address, even if readers reach your blog through a custom
@@ -224,9 +288,10 @@ resolve a conflict:
 
 ## Security
 
-The API key gives **full access to your blog**: anyone who has it can create,
-edit and delete posts. Bear keys have no scopes or limits. This is how the
-actions handle it.
+A Bear API key works for one blog and has either read or write access. A key
+with write access, which the actions need, gives **full access to your
+blog**: anyone who has it can create, edit and delete posts, and upload and
+delete images. This is how the actions handle it.
 
 **Where the key is stored.** Bear: Configure hands the blog address and the
 key to Drafts' credential store, through Drafts' standard `Credential`
@@ -241,7 +306,7 @@ a key entered on the Mac is available on your iPhone and iPad without typing
 it again. This also means the key is present on every device where you use
 Drafts with the same account, so each of them needs the same care (a
 passcode, FileVault on the Mac). How Drafts syncs and protects credentials is
-not documented. Forgetting the key with Configure may remove it from all
+not documented. Forgetting the key in Drafts' Settings removes it from all
 your devices.
 
 **Where the key is never stored.** Not in the action code, not in the
@@ -252,12 +317,20 @@ file. You can share or publish these actions without exposing your key.
 `Authorization` header, as the API requires. Requests go only to
 `https://bearblog.dev` over an encrypted HTTPS connection: someone on the
 same network can see that you are talking to bearblog.dev, but not the key.
+Every request identifies itself as `BearBlog-Drafts` and the version, as Bear
+requires; nothing else about you or your device is sent.
+
+**Uploads on the Mac.** For an upload the key goes from the script to
+`curl` through a pipe (its standard input): it is never written to a file
+and never appears on a command line, where other programs on the Mac could
+see it in the list of running processes. Uploaded images are public: anyone
+with the URL can open them, whether or not a post uses them.
 
 **What the state file contains.** `iCloud Drive/Drafts/BearBlog/state.json`
 links notes to posts and keeps, for each post, its uid, fingerprints of the
 text used to detect changes, its status and dates, and its metadata (tags,
-language, description, slug), plus the name of the configured blog. It
-contains **no key**. It does hold the metadata of notes not yet published,
+language, description, slug, preview image), plus the name of the
+configured blog. It contains **no key**. It does hold the metadata of notes not yet published,
 so do not delete it.
 
 **Other Drafts actions can read the key.** Any Drafts action can read a
@@ -294,8 +367,27 @@ show a new entry.
   `Credential`, `HTTP`, `Draft` and `Prompt` objects used by the scripts.
 - [Drafts: Credentials](https://docs.getdrafts.com/docs/settings/credentials):
   how Drafts lists and removes stored credentials.
+- [Drafts: Bookmarks](https://docs.getdrafts.com/docs/settings/bookmarks):
+  how Drafts gets access to folders outside its own, used for uploads.
+- [Drafts: AppleScript](https://docs.getdrafts.com/docs/automation/applescript):
+  how Drafts runs AppleScript on the Mac.
 
 ## Changelog
+
+**1.1.0**
+- Image (new action): browse the images uploaded to the blog as a grid of
+  thumbnails, filter them by name, insert `![description](URL)` at the
+  cursor or copy it.
+- Image: on the Mac, upload new images from a folder of your choice, with
+  the option to keep their original size and format.
+- Properties: *Preview image* of a post, typed or chosen from the blog.
+- Site: *Preview image and favicon* of the blog, typed or chosen from the
+  blog.
+- Every request now sends an explicit User-Agent, `BearBlog-Drafts/1.1.0`,
+  as the Bear API now requires.
+- Documentation: Bear keys can be read-only; the actions need write access.
+- Scripts no longer carry an author and license header: the license is in
+  `LICENSE`.
 
 **1.0.4**
 - Configure: one simple dialog. With valid credentials it shows the blog

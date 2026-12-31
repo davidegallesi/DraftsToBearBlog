@@ -1,7 +1,3 @@
-// Bear Blog actions for Drafts, version 1.0.4
-// Copyright (c) 2026 Davide Gallesi
-// SPDX-License-Identifier: MIT
-
 // Action "Bear: Sync"
 // Single Script step. Aligns Drafts and Bear in both directions.
 // Asks whether to sync the open note (when it is linked to a post) or the

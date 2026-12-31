@@ -1,7 +1,3 @@
-// Bear Blog actions for Drafts, version 1.0.4
-// Copyright (c) 2026 Davide Gallesi
-// SPDX-License-Identifier: MIT
-
 // bearblog.js
 // Shared library for the Bear Blog actions in Drafts.
 // Location: iCloud Drive/Drafts/Library/Scripts/bearblog.js
@@ -12,8 +8,10 @@
 // shared state file and is edited with the Properties action.
 
 var BearBlog = (function () {
-  const VERSION = "1.0.4";
+  const VERSION = "1.1.0";
   const CRED_ID = "bearblog";
+  // Bear requires a User-Agent and blocks the default ones of common tools.
+  const USER_AGENT = "BearBlog-Drafts/" + VERSION;
   const STATE_DIR = "BearBlog";
   const STATE_PATH = "/BearBlog/state.json";
   const BASE_TAG = "bb";
@@ -98,7 +96,7 @@ var BearBlog = (function () {
     const req = {
       url: this.base + path,
       method: method,
-      headers: { "Authorization": "Bearer " + this.key }
+      headers: { "Authorization": "Bearer " + this.key, "User-Agent": USER_AGENT }
     };
     if (body !== undefined) {
       req.data = body;
@@ -167,6 +165,283 @@ var BearBlog = (function () {
   Client.prototype.updateBlog = function (fields) {
     return this.call("PATCH", "blog/", fields);
   };
+
+  // Files uploaded to the blog, newest first. type: image, video, audio,
+  // document, font, or empty for all. 100 files a page.
+  Client.prototype.listMedia = function (type, maxPages) {
+    const max = maxPages || MEDIA_MAX_PAGES;
+    let out = [];
+    let page = 1;
+    while (page && page <= max) {
+      const res = this.call("GET", "media/?page=" + page + (type ? "&type=" + type : ""));
+      out = out.concat((res && res.media) || []);
+      page = nextPage(res ? res.next_page : null);
+    }
+    return out;
+  };
+
+  // ---------- Media: picker, local files, upload ----------
+  //
+  // Drafts scripts cannot read binary files or send multipart/form-data,
+  // which the upload endpoint needs. On the Mac the upload is done by curl,
+  // started from AppleScript; the API key reaches curl through its standard
+  // input, never through a file or the command line. iPhone and iPad can
+  // browse and insert files already on Bear, not upload.
+
+  const MEDIA_MAX_PAGES = 5;
+  const IMAGE_BOOKMARK = "BearBlog-Images";
+  const IMAGE_EXT = /\.(jpe?g|png|gif|webp|svg|heic|avif)$/i;
+  let pickerRuns = 0;
+
+  function canUpload() {
+    return typeof AppleScript !== "undefined";
+  }
+
+  function htmlEscape(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // Grid of thumbnails in an HTML preview.
+  // opts: title, mode ("insert": alt text, Insert and Copy buttons;
+  //       "select": a single Use button), upload (show Upload button),
+  //       selectId (preselected file), current (URL in use, marked).
+  // Returns { action, url, name, id, alt }, or null if cancelled.
+  // action: insert, copy, use, upload, none (remove the current value).
+  function pickMedia(images, opts) {
+    opts = opts || {};
+    const key = "bbmedia" + (++pickerRuns);
+    const data = JSON.stringify(images.map(function (m) {
+      return { id: m.id, url: m.url, name: m.name, created: m.created_at || "" };
+    })).replace(/</g, "\\u003c");
+    const cfg = JSON.stringify({
+      key: key, mode: opts.mode || "insert", selectId: opts.selectId || null,
+      current: opts.current || null
+    }).replace(/</g, "\\u003c");
+    const insert = (opts.mode || "insert") === "insert";
+
+    const page = `<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${htmlEscape(opts.title || "Bear: Image")}</title>
+<style>
+:root { color-scheme: light dark; --bg:#fff; --fg:#222; --muted:#777; --line:#ddd; --sel:#0a7cff; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1e1e1e; --fg:#eee; --muted:#999; --line:#444; } }
+* { box-sizing: border-box; }
+body { margin:0; font:15px -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+header { position:sticky; top:0; z-index:1; background:var(--bg); padding:12px; border-bottom:1px solid var(--line); display:grid; gap:8px; }
+input { width:100%; padding:8px 10px; font:inherit; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.row input { flex:1; min-width:160px; }
+button { padding:8px 14px; font:inherit; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+button.primary { background:var(--sel); border-color:var(--sel); color:#fff; }
+button:disabled { opacity:.4; cursor:default; }
+#count { color:var(--muted); font-size:13px; }
+#empty { padding:24px 12px; color:var(--muted); }
+main { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; padding:12px; }
+figure { margin:0; border:2px solid transparent; border-radius:10px; padding:4px; cursor:pointer; position:relative; }
+figure.sel { border-color:var(--sel); }
+figure.cur::after { content:"in use"; position:absolute; top:8px; left:8px; font-size:11px; padding:2px 6px; border-radius:6px; background:var(--sel); color:#fff; }
+figure img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; background:var(--line); display:block; }
+figcaption { font-size:12px; color:var(--muted); margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+</style></head>
+<body>
+<header>
+  <input id="q" type="search" placeholder="Filter by name">
+  <div class="row">
+    ${insert ? '<input id="alt" placeholder="Description (alt text)">' : ""}
+    ${opts.upload ? '<button id="upload">Upload…</button>' : ""}
+    ${!insert && opts.current ? '<button id="none">No image</button>' : ""}
+    ${insert ? '<button id="copy" disabled>Copy</button>' : ""}
+    <button id="ok" class="primary" disabled>${insert ? "Insert" : "Use"}</button>
+  </div>
+  <div id="count"></div>
+</header>
+<div id="empty" hidden></div>
+<main id="grid"></main>
+<script>
+const images = ${data};
+const cfg = ${cfg};
+let selected = images.filter(function (m) { return m.id === cfg.selectId; })[0] || null;
+const $ = function (id) { return document.getElementById(id); };
+const grid = $("grid"), q = $("q"), alt = $("alt"), count = $("count"), ok = $("ok"), copy = $("copy");
+
+function done(action) {
+  if (action !== "upload" && action !== "none" && !selected) return;
+  const m = selected || {};
+  Drafts.send(cfg.key, { action: action, url: m.url || "", name: m.name || "",
+    id: m.id || "", alt: alt ? alt.value : "" });
+  Drafts.continue();
+}
+
+function render() {
+  const f = q.value.trim().toLowerCase();
+  grid.textContent = "";
+  let shown = 0;
+  images.forEach(function (m) {
+    if (f && m.name.toLowerCase().indexOf(f) < 0) return;
+    shown++;
+    const fig = document.createElement("figure");
+    fig.className = (selected && selected.id === m.id ? "sel " : "") + (cfg.current === m.url ? "cur" : "");
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.src = m.url;
+    img.alt = m.name;
+    const cap = document.createElement("figcaption");
+    cap.textContent = m.name + " \\u00b7 " + m.created.slice(0, 10);
+    fig.appendChild(img);
+    fig.appendChild(cap);
+    fig.onclick = function () { selected = m; render(); if (alt) alt.focus(); };
+    fig.ondblclick = function () { selected = m; done(cfg.mode === "insert" ? "insert" : "use"); };
+    grid.appendChild(fig);
+  });
+  const empty = $("empty");
+  empty.hidden = images.length > 0;
+  empty.textContent = "No images on the blog yet.";
+  count.textContent = shown + " of " + images.length + " images" +
+    (selected ? " \\u00b7 selected: " + selected.name : "");
+  ok.disabled = !selected;
+  if (copy) copy.disabled = !selected;
+}
+
+q.oninput = render;
+ok.onclick = function () { done(cfg.mode === "insert" ? "insert" : "use"); };
+if (copy) copy.onclick = function () { done("copy"); };
+if ($("upload")) $("upload").onclick = function () { done("upload"); };
+if ($("none")) $("none").onclick = function () { done("none"); };
+if (alt) alt.onkeydown = function (e) { if (e.key === "Enter") done("insert"); };
+render();
+if (selected) { const s = document.querySelector("figure.sel"); if (s) s.scrollIntoView({ block: "center" }); }
+</script>
+</body></html>`;
+
+    const preview = HTMLPreview.create();
+    if (!preview.show(page)) return null;
+    return (context.previewValues && context.previewValues[key]) || null;
+  }
+
+  // Markdown for an image; the description cannot break the syntax.
+  function imageMarkdown(alt, url) {
+    const a = String(alt || "").replace(/\s+/g, " ").trim().replace(/([\[\]])/g, "\\$1");
+    return "![" + a + "](" + url + ")";
+  }
+
+  // Asks for an image in the folder chosen with the "BearBlog-Images"
+  // bookmark (Drafts asks for the folder the first time).
+  // Returns { path, name, raw } or null.
+  function chooseLocalImage() {
+    const bm = Bookmark.findOrCreate(IMAGE_BOOKMARK);
+    const fm = bm ? FileManager.createForBookmark(bm) : null;
+    const all = fm ? (fm.listContents("/") || []) : [];
+
+    // Folder on disk: basePath when Drafts gives it, otherwise taken from
+    // the full paths returned by listContents.
+    let folder = fm ? String(fm.basePath || "").replace(/\/$/, "") : "";
+    if (!folder && all.length && all[0].charAt(0) === "/" && all[0].split("/").length > 3) {
+      folder = all[0].replace(/\/+$/, "").replace(/\/[^\/]+$/, "");
+    }
+    const names = all
+      .map(function (p) { return p.replace(/\/+$/, "").split("/").pop(); })
+      .filter(function (n) { return IMAGE_EXT.test(n); })
+      .sort(function (a, b) { return a.localeCompare(b); });
+
+    if (!folder || !names.length) {
+      alert("No images found in the folder of the \"" + IMAGE_BOOKMARK + "\" bookmark" +
+        (folder ? " (" + folder + ")" : "") + ".\n\nPut the images to upload there, or choose " +
+        "another folder in Drafts Settings > Bookmarks.");
+      return null;
+    }
+
+    const p = Prompt.create();
+    p.title = "Upload to Bear";
+    p.message = "From " + folder + "\n\nImages are resized to 1200 pixels wide and " +
+      "converted to WebP, except GIF and SVG. Up to 10 MB, 100 uploads a day.";
+    p.addSelect("file", "Image", names, [names[0]], false);
+    p.addSwitch("raw", "Keep original size and format", false);
+    p.addButton("Upload");
+    if (!p.show()) return null;
+    const name = p.fieldValues["file"][0];
+    return { path: folder + "/" + name, name: name, raw: !!p.fieldValues["raw"] };
+  }
+
+  const UPLOAD_SCRIPT = `use AppleScript version "2.4"
+use framework "Foundation"
+use scripting additions
+
+on upload(theURL, theKey, thePath, isRaw, theUA)
+	set args to {"-sS", "-m", "40", "-w", linefeed & "%{http_code}", "-H", "@-", "-A", theUA, "-F", "file=@\\"" & thePath & "\\""}
+	if isRaw is "true" then set args to args & {"-F", "raw=true"}
+	set args to args & {theURL}
+	set task to current application's NSTask's new()
+	task's setLaunchPath:"/usr/bin/curl"
+	task's setArguments:args
+	set inPipe to current application's NSPipe's pipe()
+	set outPipe to current application's NSPipe's pipe()
+	task's setStandardInput:inPipe
+	task's setStandardOutput:outPipe
+	task's setStandardError:outPipe
+	task's |launch|()
+	set hdr to current application's NSString's stringWithString:("Authorization: Bearer " & theKey & linefeed)
+	set w to inPipe's fileHandleForWriting()
+	w's writeData:(hdr's dataUsingEncoding:(current application's NSUTF8StringEncoding))
+	w's closeFile()
+	set outData to (outPipe's fileHandleForReading())'s readDataToEndOfFile()
+	task's waitUntilExit()
+	set outStr to current application's NSString's alloc()'s initWithData:outData encoding:(current application's NSUTF8StringEncoding)
+	return (outStr as text)
+end upload`;
+
+  // Uploads a local file (Mac only). Returns the media object from Bear:
+  // use its url, Bear may rename the file. Throws an Error with .status.
+  Client.prototype.uploadMedia = function (path, raw) {
+    if (!canUpload()) throw new Error("uploading works only on the Mac");
+    const runner = AppleScript.create(UPLOAD_SCRIPT);
+    this.requests++;
+    if (!runner.execute("upload", [this.base + "media/", this.key, path, raw ? "true" : "false", USER_AGENT])) {
+      throw new Error("AppleScript: " + runner.lastError);
+    }
+    const out = String(runner.lastResult || "");
+    const cut = out.lastIndexOf("\n");
+    const status = parseInt(out.slice(cut + 1), 10) || 0;
+    const body = cut >= 0 ? out.slice(0, cut) : out;
+    let json = null;
+    try { json = JSON.parse(body); } catch (x) { /* not JSON */ }
+
+    if (status >= 200 && status < 300 && json && json.url) return json;
+
+    let msg = status ? "HTTP " + status : "upload failed";
+    if (json && json.error) msg += ": " + json.error;
+    else if (!status && body) msg += ": " + body.trim().slice(0, 200);
+    if (status === 403) msg += "\nThe blog is not upgraded, or the API key has read-only access.";
+    if (status === 413) msg += "\nThe file is larger than 10 MB.";
+    if (status === 429) msg += "\nRate limit: 60 requests a minute, 100 uploads a day.";
+    if (status === 502) msg += "\nBear could not store the file, try again.";
+    const e = new Error(msg);
+    e.status = status;
+    if (status === 429) e.rateLimited = true;
+    throw e;
+  };
+
+  // Full flow: grid, optional upload from the Mac, back to the grid with the
+  // new file selected. Returns the picker's choice, or null if cancelled.
+  function chooseImage(client, opts) {
+    opts = Object.assign({}, opts);
+    while (true) {
+      const images = client.listMedia("image");
+      const choice = pickMedia(images, Object.assign({}, opts, { upload: canUpload() }));
+      if (!choice || choice.action !== "upload") return choice;
+      const file = chooseLocalImage();
+      if (!file) continue;
+      try {
+        const media = client.uploadMedia(file.path, file.raw);
+        app.displaySuccessMessage("Uploaded: " + media.name);
+        opts.selectId = media.id;
+      } catch (e) {
+        if (e.rateLimited) throw e;
+        alert("Upload of " + file.name + " failed.\n\n" + e.message);
+      }
+    }
+  }
 
   // ---------- State (iCloud Drive/Drafts/BearBlog/state.json) ----------
   //
@@ -271,14 +546,18 @@ var BearBlog = (function () {
     return { tags: [], lang: "", meta_description: "", slug: "", discoverable: false };
   }
 
+  // meta_image (the preview image shown when the post is shared) is kept
+  // only when set, so metadata saved by earlier versions compares equal.
   function metaFrom(post) {
-    return {
+    const m = {
       tags: tagList(post.tags),
       lang: post.lang || "",
       meta_description: post.meta_description || "",
       slug: post.slug || "",
       discoverable: !!post.discoverable
     };
+    if (post.meta_image) m.meta_image = post.meta_image;
+    return m;
   }
 
   function metaFromLegacy(m) {
@@ -355,6 +634,9 @@ var BearBlog = (function () {
       fields.meta_description = meta.meta_description || "";
       fields.discoverable = !!meta.discoverable;
       if (meta.slug) fields.slug = meta.slug;
+      // Sent only when known, so an image set in the dashboard is not
+      // cleared by metadata saved before it existed.
+      if ("meta_image" in meta) fields.meta_image = meta.meta_image || "";
     }
     return fields;
   }
@@ -475,6 +757,9 @@ var BearBlog = (function () {
     }
     if (meta.slug && meta.slug !== remoteMeta.slug) fields.slug = meta.slug;
     if (!!meta.discoverable !== remoteMeta.discoverable) fields.discoverable = !!meta.discoverable;
+    if ("meta_image" in meta && (meta.meta_image || "") !== (remoteMeta.meta_image || "")) {
+      fields.meta_image = meta.meta_image || "";
+    }
 
     const names = Object.keys(fields);
     if (!names.length) {
@@ -710,6 +995,11 @@ var BearBlog = (function () {
     siteCreate: siteCreate,
     sitePull: sitePull,
     sitePush: sitePush,
-    syncSitePart: syncSitePart
+    syncSitePart: syncSitePart,
+    canUpload: canUpload,
+    pickMedia: pickMedia,
+    chooseImage: chooseImage,
+    chooseLocalImage: chooseLocalImage,
+    imageMarkdown: imageMarkdown
   };
 })();

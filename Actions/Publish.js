@@ -1,7 +1,3 @@
-// Bear Blog actions for Drafts, version 1.0.4
-// Copyright (c) 2026 Davide Gallesi
-// SPDX-License-Identifier: MIT
-
 // Action "Bear: Publish"
 // Single Script step. Sends the current note to Bear, asking for type
 // (post or page) and status (draft, published, scheduled).

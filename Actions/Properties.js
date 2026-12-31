@@ -1,13 +1,13 @@
-// Bear Blog actions for Drafts, version 1.0.4
-// Copyright (c) 2026 Davide Gallesi
-// SPDX-License-Identifier: MIT
-
 // Action "Bear: Properties"
 // Single Script step. Shows and edits the current note's metadata
-// (tags, language, description, slug, discovery feed) without touching its text.
+// (tags, language, description, slug, discovery feed, preview image) without
+// touching its text.
 // Tags are typed in a single field, comma separated; the post's current tags
 // and those already used on the blog are listed in the dialog as a hint.
 // New tags must be confirmed.
+// The preview image is the one shown when the post is shared; "Choose
+// image..." picks it from the images on the blog (and on the Mac can upload
+// a new one).
 
 require("bearblog.js");
 
@@ -67,8 +67,10 @@ function main() {
     lang: meta.lang || "",
     desc: meta.meta_description || "",
     slug: meta.slug || "",
-    disc: !!meta.discoverable
+    disc: !!meta.discoverable,
+    image: meta.meta_image || ""
   };
+  let client = null;
 
   let button = null;
   let tags = null;
@@ -85,8 +87,11 @@ function main() {
     p.addTextField("slug", "Slug", values.slug,
       { placeholder: "automatic from title", autocapitalization: "none", autocorrect: false });
     p.addSwitch("disc", "Show in discovery feed", values.disc);
+    p.addTextField("image", "Preview image", values.image,
+      { placeholder: "none (URL of an image)", autocapitalization: "none", autocorrect: false });
 
     p.addButton("Save");
+    p.addButton("Choose image\u2026");
     if (uid) p.addButton("Save and send");
     if (entry && entry.url) p.addButton("Open in browser");
 
@@ -105,7 +110,21 @@ function main() {
     values.desc = p.fieldValues["desc"] || "";
     values.slug = p.fieldValues["slug"] || "";
     values.disc = !!p.fieldValues["disc"];
+    values.image = (p.fieldValues["image"] || "").trim();
     button = p.buttonPressed;
+
+    if (button === "Choose image\u2026") {
+      if (!client) {
+        const cred = BearBlog.credential();
+        if (!cred) continue;
+        client = new BearBlog.Client(cred);
+      }
+      const choice = BearBlog.chooseImage(client,
+        { title: "Preview image", mode: "select", current: values.image });
+      if (choice && choice.action === "use") values.image = choice.url;
+      if (choice && choice.action === "none") values.image = "";
+      continue;
+    }
 
     tags = normalizeTags(values.tags, known);
     const created = newTags(tags, known);
@@ -134,6 +153,8 @@ function main() {
     slug: values.slug.trim(),
     discoverable: values.disc
   });
+  // Only when changed, so notes without an image keep the same metadata.
+  if (values.image !== (meta.meta_image || "")) newMeta.meta_image = values.image;
 
   const changed = BearBlog.setMeta(state, draft, newMeta);
 
@@ -147,7 +168,7 @@ function main() {
     // Only the properties are sent, never the title or the text.
     const labels = {
       tags: "tags", lang: "language", meta_description: "description",
-      slug: "slug", discoverable: "discovery feed"
+      slug: "slug", discoverable: "discovery feed", meta_image: "preview image"
     };
     const readable = function (names) {
       return names.map(function (n) { return labels[n] || n; }).join(", ");
